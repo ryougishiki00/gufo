@@ -17,16 +17,25 @@
 
 namespace gufo::hip {
 namespace {
+// Steering vectors are a few hundred KiB to a few MiB. Their registration
+// staging must not be rejected just because the global snapshot ceiling is
+// zero under memory pressure; keep a small, independent allowance for them.
+constexpr std::size_t kSteeringRegistrationBudgetBytes = std::size_t{16} << 20;
+
 // Adapter storage must fit free device memory and, on an integrated GPU,
 // the host snapshot ceiling that bounds what the shared memory pool takes.
-bool FitsDeviceUpload(std::size_t bytes) {
+// Small steering registrations may use the dedicated allowance above.
+bool FitsDeviceUpload(std::size_t bytes,
+                      std::size_t registration_allowance = 0) {
   const auto memory = QueryAdmissionMemory();
   int ordinal = 0, integrated = 0;
   HIP_CHECK(hipGetDevice(&ordinal));
   HIP_CHECK(hipDeviceGetAttribute(&integrated, hipDeviceAttributeIntegrated,
                                   ordinal));
-  return memory && bytes <= memory->free_bytes &&
-         (!integrated || bytes <= ext::HostSnapshotCeilingBytes());
+  const bool host_ok =
+      !integrated || bytes <= ext::HostSnapshotCeilingBytes() ||
+      (registration_allowance != 0 && bytes <= registration_allowance);
+  return memory && bytes <= memory->free_bytes && host_ok;
 }
 
 // F16 files stay exact. Reject overflow and allow rounding to zero only
@@ -171,12 +180,12 @@ ext::TextLoraRegistration RegisterDeviceSteering(
   auto parsed = lora::ReadSteeringVector(
       path, architecture, hidden, static_cast<std::uint32_t>(layers.size()),
       ablate ? lora::SteeringMode::kAblation : lora::SteeringMode::kAddition,
-      ext::HostSnapshotCeilingBytes());
+      kSteeringRegistrationBudgetBytes);
   auto device = std::make_shared<DeviceLoraAdapter>();
   device->model = model.id();
   device->fingerprint = parsed.fingerprint;
   device->bytes = parsed.layers.size() * hidden * sizeof(float);
-  if (!FitsDeviceUpload(device->bytes))
+  if (!FitsDeviceUpload(device->bytes, kSteeringRegistrationBudgetBytes))
     throw std::runtime_error(
         path + ": insufficient memory to upload steering vectors");
   HIP_CHECK(hipMalloc(&device->storage, device->bytes));
