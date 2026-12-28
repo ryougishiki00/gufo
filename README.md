@@ -1,5 +1,14 @@
 # Gufo: The ***Open Source*** AMD Ryzen AI engine
 
+> **Personal fork note (ryougishiki00):** This fork carries experimental
+> Qwen3.8 Flash-Next work for the Gyro/TQ trellis extension.
+> `feat/kv8-q8-cache` adds the optional Q8_0 K/V cache
+> (`--kv-cache-type q8_0`, single session, no YaRN/DFlash2/TP), and
+> `feat/steering-min` adds steering-vector traversal for the Gyro stages.
+> Extension code, usage, English performance measurements and accuracy results
+> live at
+> [ryougishiki00/gyro-gufo-extension](https://github.com/ryougishiki00/gyro-gufo-extension).
+
 <p align="center">
   <img src="assets/gufo-logo.jpg" alt="Gufo logo" width="180">
 </p>
