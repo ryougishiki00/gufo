@@ -23,7 +23,7 @@ ContinuationLayout::ContinuationLayout(const Config& c, bool mtp,
                                        std::uint32_t context,
                                        std::uint32_t kept_rows,
                                        std::size_t draft_window_bytes,
-                                       std::uint32_t trunk_shards)
+                                       std::uint32_t trunk_shards, bool kv_q8)
     : context_(context), ratio_(c.compress_ratio), mtp_(mtp) {
   if (!context || context > c.MaxContextLength() || !ratio_ ||
       !c.full_attention_interval || !c.num_layers || !c.AttentionKvDim() ||
@@ -40,6 +40,11 @@ ContinuationLayout::ContinuationLayout(const Config& c, bool mtp,
   const std::size_t conv_channels = 2 * key_dim + value_heads * c.ssm_head_dim;
   const std::size_t kv_dim =
       std::size_t{c.num_kv_heads / trunk_shards} * c.head_dim;
+  const std::size_t kv_row =
+      kv_q8 ? (kv_dim / 32) * 34 : kv_dim * 2;
+  const std::size_t draft_kv_row = kv_q8
+      ? (std::size_t{c.AttentionKvDim()} / 32) * 34
+      : std::size_t{c.AttentionKvDim()} * 2;
   // Every pass pools the indexer blocks it completes, so a frontier keeps at
   // most one incomplete block of raw keys.
   raw_capacity_ = std::min(context, std::max(ratio_ - 1, 1U));
@@ -67,8 +72,8 @@ ContinuationLayout::ContinuationLayout(const Config& c, bool mtp,
       add(ContinuationPart::kRecurrent, 0,
           value_heads * c.ssm_head_dim * c.ssm_head_dim * sizeof(float), layer);
     } else {
-      add(ContinuationPart::kKey, kv_dim * 2, 0, layer);
-      add(ContinuationPart::kValue, kv_dim * 2, 0, layer);
+      add(ContinuationPart::kKey, kv_row, 0, layer);
+      add(ContinuationPart::kValue, kv_row, 0, layer);
       add(ContinuationPart::kPooledKeys, std::size_t{c.indexer_head_dim} * 2, 0,
           layer);
       add(ContinuationPart::kRawKeys, 0,
@@ -80,8 +85,8 @@ ContinuationLayout::ContinuationLayout(const Config& c, bool mtp,
     add(ContinuationPart::kPleHistory, 0,
         std::size_t{c.PleConvHistory()} * c.HcDim() * sizeof(float));
   if (mtp) {
-    add(ContinuationPart::kDraftKey, std::size_t{c.AttentionKvDim()} * 2, 0);
-    add(ContinuationPart::kDraftValue, std::size_t{c.AttentionKvDim()} * 2, 0);
+    add(ContinuationPart::kDraftKey, draft_kv_row, 0);
+    add(ContinuationPart::kDraftValue, draft_kv_row, 0);
     add(ContinuationPart::kDraftPooledKeys, std::size_t{c.indexer_head_dim} * 2,
         0);
     add(ContinuationPart::kDraftRawKeys, 0,

@@ -367,6 +367,8 @@ public:
     std::uint32_t max_logit_rows{1};
     /// Longest speculative batch; bounds the recurrent snapshot storage.
     std::uint32_t max_speculative{1};
+    /// K/V rows use Q8_0 blocks (34 bytes per 32 values) instead of F16.
+    bool kv_q8{false};
     /// Longest kVerify batch, at least max_speculative and at most
     /// max_logit_rows; zero means max_speculative. An autoregressive session
     /// verifies grammar forced tokens (Session::PrepareDecode) in batches of
@@ -861,6 +863,7 @@ public:
   [[nodiscard]] std::uint32_t max_verify() const noexcept {
     return options_.max_verify;
   }
+  [[nodiscard]] bool kv_q8() const noexcept { return options_.kv_q8; }
   [[nodiscard]] bool has_mtp() const noexcept { return model_->has_mtp(); }
   /// The heads of every trunk layer (see DeviceModel).
   [[nodiscard]] const MixerHeads& trunk_heads() const noexcept {

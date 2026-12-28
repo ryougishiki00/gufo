@@ -27,6 +27,7 @@
 #include "src/families/qwen/control_tokens/control_tokens.hpp"
 #include "src/families/qwen/qwen4exp_engine/bench_yarn.hpp"
 #include "src/families/qwen/qwen4exp_engine/engine.hpp"
+#include "src/families/qwen/qwen4exp_engine/provider_options.hpp"
 #include "src/families/qwen/qwen4exp_model/config.hpp"
 #include "src/families/qwen/qwen4exp_model/model_traits.hpp"
 #include "src/families/qwen/qwen4exp_model/ngram.hpp"
@@ -204,9 +205,15 @@ std::shared_ptr<models::qwen4exp::Model> LoadQwen4expModel(
     std::cerr << "Unsupported " << name << " chat template: " << error << '\n';
     return nullptr;
   }
+  KvCacheType kv_cache_type = KvCacheType::kF16;
+  if (!ResolveKvCacheType(opt.provider_options, &kv_cache_type, &error)) {
+    std::cerr << name << ": " << error << '\n';
+    return nullptr;
+  }
   auto model = models::qwen4exp::Model::Load(
       opt.model_path,
       {.max_context = kDefaultContext,
+       .kv_cache_type = kv_cache_type,
        .mtp_model_path = opt.speculative_backend == "mtp"
                              ? traits.ResolveMtpPath(reader, opt.model_path,
                                                      opt.mtp_model_path)
@@ -355,10 +362,17 @@ int RunQwen4expBenchmarkImpl(
   }
 
   std::string error;
+  qfn::KvCacheType kv_cache_type = qfn::KvCacheType::kF16;
+  if (!qfn::ResolveKvCacheType(options.provider_options, &kv_cache_type,
+                               &error)) {
+    std::cerr << "Error: " << name << " benchmark: " << error << '\n';
+    return 1;
+  }
   auto model = qfn::Model::Load(
       options.model_path,
       qfn::ModelOptions{
           .max_context = static_cast<std::uint32_t>(required_context),
+          .kv_cache_type = kv_cache_type,
           .mtp_model_path = mtp_path,
           .dflash_model_path = dflash ? options.dflash_model_path : "",
           .max_draft_tokens = std::max<std::uint32_t>(1, options.draft_tokens),

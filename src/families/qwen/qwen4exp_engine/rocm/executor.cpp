@@ -1,4 +1,5 @@
 #include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
+#include "src/families/qwen/qwen4exp_engine/engine.hpp"
 
 #include "src/families/qwen/qwen4exp_engine/rocm/executor_internal.hpp"
 #include "src/platform/os/module.hpp"
@@ -1942,7 +1943,10 @@ Executor::SessionStateLayout Executor::DeclareSessionState(
   const MixerHeads& heads = model_->trunk_heads();
   SessionStateLayout layout(kKvTileRows);
   auto& state = layout.state;
-  const std::size_t kv_row = heads.AttentionKvDim() * sizeof(__half);
+  const KvCacheType kv_type =
+      options_.kv_q8 ? KvCacheType::kQ8_0 : KvCacheType::kF16;
+  const std::size_t kv_row =
+      KvCacheRowBytes(heads.AttentionKvDim(), kv_type);
   const std::size_t index_bytes =
       std::size_t{IndexerCapacity(c, options_.max_batch, max_context)} *
       c.indexer_head_dim * sizeof(float);
@@ -1985,8 +1989,8 @@ Executor::SessionStateLayout Executor::DeclareSessionState(
     layout.mtp_target_hidden = state.Fixed(
         std::size_t{std::max(options_.max_speculative, max_copy_rows())} *
         c.HcDim() * sizeof(float));
-    layout.mtp =
-        attention(model_->draft_heads().AttentionKvDim() * sizeof(__half));
+    layout.mtp = attention(
+        KvCacheRowBytes(model_->draft_heads().AttentionKvDim(), kv_type));
     layout.mtp_h = state.Fixed(std::size_t{c.HcDim()} * sizeof(float));
     if (!model_->draft_output().empty()) {
       layout.mtp_draft_rows = state.Fixed(
@@ -2128,6 +2132,10 @@ std::size_t Executor::YarnLevelRows(std::size_t end,
 bool Executor::SetYarnFactor(Session& s, float factor, std::string* error_msg) {
   if (!dynamic_yarn_ || factor == s.yarn_factor_) {
     return true;
+  }
+  if (options_.kv_q8 && factor != 1.0F) {
+    AssignError(error_msg, "Q8_0 KV cache does not support dynamic YaRN");
+    return false;
   }
   const Config& c = config();
   YarnRope to{};

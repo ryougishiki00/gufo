@@ -157,6 +157,22 @@ std::shared_ptr<Model> Model::Load(
     AssignError(error_msg, "draft token limit must be positive");
     return nullptr;
   }
+  if (options.kv_cache_type == KvCacheType::kQ8_0) {
+    const char* refusal =
+        options.decode_concurrency > 1
+            ? "Q8_0 KV cache supports one decode session"
+        : options.rope_scaling.has_value()
+            ? "Q8_0 KV cache does not support YaRN scaling"
+        : !options.dflash_model_path.empty()
+            ? "Q8_0 KV cache does not support a DFlash2 drafter"
+        : options.tp_communicator != nullptr
+            ? "Q8_0 KV cache does not support tensor parallelism"
+            : nullptr;
+    if (refusal != nullptr) {
+      AssignError(error_msg, refusal);
+      return nullptr;
+    }
+  }
   if (options.tp_communicator != nullptr) {
     const char* refusal = options.tp_communicator->world_size() != 2
                               ? "TP runs exactly two ranks"
@@ -212,6 +228,11 @@ std::shared_ptr<Model> Model::Load(
     m->weights_->config.rope_scaling = *options.rope_scaling;
   }
   const Config& c = m->weights_->config;
+  if (options.kv_cache_type == KvCacheType::kQ8_0 &&
+      c.AttentionKvDim() % 32 != 0) {
+    AssignError(error_msg, "Q8_0 KV cache requires a head width divisible by 32");
+    return nullptr;
+  }
   if (options.max_context == 0 || options.max_context > c.MaxContextLength()) {
     AssignError(error_msg, "context exceeds the model's " +
                                std::to_string(c.MaxContextLength()) +
@@ -383,6 +404,7 @@ std::shared_ptr<Model> Model::Load(
     exec.max_verify = exec.max_logit_rows;
   }
   exec.max_context = options.max_context;
+  exec.kv_q8 = options.kv_cache_type == KvCacheType::kQ8_0;
   exec.stages = m->stages_.get();
   exec.stage_hooks = exec.stages->Hooks();
   m->text_lora_traversal_ =

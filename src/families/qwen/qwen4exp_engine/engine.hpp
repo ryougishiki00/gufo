@@ -67,8 +67,21 @@ namespace rocm {
 struct Qwen4expOps;
 }  // namespace rocm
 
+enum class KvCacheType { kF16, kQ8_0 };
+
+/// Bytes of one cached key or value row: F16 values, or Q8_0 blocks of 32
+/// values (34 bytes each). Callers pass a head width divisible by 32.
+inline std::size_t KvCacheRowBytes(std::uint32_t dim, KvCacheType type) {
+  return type == KvCacheType::kQ8_0 ? std::size_t{dim / 32} * 34
+                                     : std::size_t{dim} * sizeof(std::uint16_t);
+}
+
 struct ModelOptions {
   std::uint32_t max_context = 4096;
+  /// KV cache storage: F16 (default) or Q8_0 with one 34-byte block per 32
+  /// values. Q8_0 is not combined with YaRN, TP, DFlash2 or multiple decode
+  /// sessions.
+  KvCacheType kv_cache_type = KvCacheType::kF16;
   /// Optional MTP draft sidecar (`mtp-...-shared-*.gguf`). Empty leaves
   /// speculative decoding off.
   std::string mtp_model_path;

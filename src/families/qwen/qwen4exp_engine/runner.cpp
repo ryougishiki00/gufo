@@ -30,6 +30,7 @@
 #include "src/families/qwen/qwen4exp_engine/continuation_adapter.hpp"
 #include "src/families/qwen/qwen4exp_engine/continuation_identity.hpp"
 #include "src/families/qwen/qwen4exp_engine/engine.hpp"
+#include "src/families/qwen/qwen4exp_engine/provider_options.hpp"
 #include "src/families/qwen/qwen4exp_engine/image_context.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
 #include "src/families/qwen/qwen4exp_engine/stages.hpp"
@@ -1150,10 +1151,18 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
     return nullptr;
   }
   std::string load_error;
+  KvCacheType kv_cache_type = KvCacheType::kF16;
+  if (!ResolveKvCacheType(options.provider_options, &kv_cache_type,
+                          &load_error)) {
+    if (error)
+      *error = name + ": " + load_error;
+    return nullptr;
+  }
   auto model = Model::Load(
       options.model_path,
       ModelOptions{
           .max_context = max_context,
+          .kv_cache_type = kv_cache_type,
           .mtp_model_path = use_mtp ? mtp_path : std::string{},
           .dflash_model_path =
               use_dflash ? options.speculative.draft_model_path : std::string{},

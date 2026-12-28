@@ -257,7 +257,8 @@ ContinuationAdapter::ContinuationAdapter(std::shared_ptr<Model> model,
                   model_->HasDflash2()
               ? model_->dflash_->WindowBytes()
               : 0,
-          model_ ? model_->device_->tp_world_size() : 1),
+          model_ ? model_->device_->tp_world_size() : 1,
+          model_ ? model_->executor_->kv_q8() : false),
       identity_(std::move(identity)) {
   if ((mode != core::SessionMode::kAutoregressive &&
        mode != core::SessionMode::kSpeculative) ||
@@ -278,6 +279,7 @@ ContinuationAdapter::ContinuationAdapter(std::shared_ptr<Model> model,
   put(model_->executor_->max_speculative());
   put(model_->PrefillCapacity());
   put(model_->DecodeConcurrency());
+  put(model_->executor_->kv_q8() ? 1U : 0U);
   for (const auto& component : layout_.Components())
     descriptors_.push_back(component.descriptor);
   if (int device = 0; hipGetDevice(&device) == hipSuccess)
