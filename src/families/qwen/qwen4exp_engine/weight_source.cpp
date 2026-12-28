@@ -1,4 +1,5 @@
 #include "src/families/qwen/qwen4exp_engine/weight_source.hpp"
+#include "src/formats/gguf/cpp/gguf_identity.hpp"
 
 #include <filesystem>
 #include <optional>
@@ -91,6 +92,15 @@ public:
                      : std::span<const core::GgufMappedRegion>{};
     }
     return reader_->GetMappedRegions();
+  }
+
+  [[nodiscard]] std::string Identity() const override {
+    if (!reader_) return {};
+    try {
+      return core::GgufIdentityHex(*reader_);
+    } catch (const std::exception&) {
+      return {};
+    }
   }
 
   [[nodiscard]] std::string ModelName() const override {
