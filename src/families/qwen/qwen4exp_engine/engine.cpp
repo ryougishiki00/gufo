@@ -388,6 +388,9 @@ std::shared_ptr<Model> Model::Load(
   m->text_lora_traversal_ =
       m->builtin_traversal_ ||
       (exec.stage_hooks & ext::qwen::qwen4exp::kTextAdapters);
+  m->steering_traversal_ =
+      m->builtin_traversal_ ||
+      (exec.stage_hooks & ext::qwen::qwen4exp::kSteering) != 0;
   if (custom_weights && m->text_lora_traversal_)
     m->weights_->hadamard_folded |=
         HadamardFoldedOrUnreadable(model_path, m->base_metadata_unreadable_);
@@ -397,7 +400,7 @@ std::shared_ptr<Model> Model::Load(
   }
   exec.bf16_prefill_residual = options.traits->bf16_prefill_residual();
   exec.ops = options.ops;
-  exec.text_lora = m->SupportsTextLora();
+  exec.text_lora = m->SupportsTextLora() || m->SupportsSteering();
   if (options.tp_communicator != nullptr) {
     auto reduce = gufo::distributed::MakeTpAllReduce(options.tp_communicator);
     exec.all_reduce = std::move(reduce.reduce);

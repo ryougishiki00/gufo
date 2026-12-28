@@ -21,6 +21,10 @@ bool Model::SupportsTextLora() const noexcept {
          options_.tp_communicator == nullptr && traits().TextLoraSites().Any();
 }
 
+bool Model::SupportsSteering() const noexcept {
+  return steering_traversal_ && !weights_->hadamard_folded;
+}
+
 ext::TextLoraRegistration Model::RegisterLora(const std::string& path) {
   // Both ranks would add the update to their partial sums.
   if (options_.tp_communicator != nullptr)
@@ -96,9 +100,10 @@ ext::TextLoraRegistration Model::RegisterSteering(const std::string& path,
     throw std::invalid_argument(path +
                                 ": steering is not supported under TP=2");
   const std::string model(traits().display_name());
-  // Custom stages can replace the writes steering edits; a Hadamard-folded
-  // residual basis is rotated away from the file's directions.
-  if (!builtin_traversal_)
+  // Custom stages opt in through kSteering when they preserve the writes
+  // steering edits; a Hadamard-folded residual basis is rotated away from the
+  // file's directions.
+  if (!steering_traversal_)
     throw std::invalid_argument(
         path + ": " + model +
         " steering requires the built-in GGUF weights and stages");

@@ -394,7 +394,9 @@ public:
   }
 
   TextLoraCapability* TextLora() override {
-    return model_->SupportsTextLora() ? this : nullptr;
+    return (model_->SupportsTextLora() || model_->SupportsSteering())
+               ? this
+               : nullptr;
   }
   TextLoraRegistration Register(const std::string& path) override {
     return factors_.Track([&] { return model_->RegisterLora(path); });

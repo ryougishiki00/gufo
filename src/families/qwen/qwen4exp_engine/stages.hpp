@@ -163,6 +163,11 @@ enum StageHook : std::uint32_t {
   /// use its default, SharedExpert or AddAdapter for all shared projections.
   /// Routed expert adapters and steering require the built-in traversal.
   kTextAdapters = 1U << 4,
+  /// Opt custom stages and weight sources into control-vector steering.
+  /// Stages must preserve the artifact's residual basis and every write the
+  /// executor steers (the mixer and MoE outputs); projection overrides are
+  /// allowed.
+  kSteering = 1U << 5,
 };
 
 /// Which trunk sub-block produced the output buffer passed to ReduceOutput().

@@ -205,6 +205,9 @@ public:
   /// Whether text LoRA can target this model. Custom stages or weight
   /// sources require stages that opt in through kTextAdapters.
   [[nodiscard]] bool SupportsTextLora() const noexcept;
+  /// Whether control-vector steering can target this model. Custom stages or
+  /// weight sources opt in through kSteering.
+  [[nodiscard]] bool SupportsSteering() const noexcept;
   /// Uploads a GGUF adapter declaring only the supported sites.
   /// Throws std::invalid_argument for an unsupported model or adapter.
   ext::TextLoraRegistration RegisterLora(const std::string& path);
@@ -300,6 +303,7 @@ private:
   /// Loaded without custom stages or a custom weight source.
   bool builtin_traversal_{false};
   bool text_lora_traversal_{false};
+  bool steering_traversal_{false};
   bool base_metadata_unreadable_{false};
   /// Request adapter state (the extension's device LoRA runtime), held by
   /// pointer so this header needs no HIP declarations.
